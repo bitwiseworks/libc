@@ -10,7 +10,7 @@
 int _isterm(int handle)
 {
     /*
-     * Use __ioctl2 that knows how to query non-standard handles rathar than
+     * Use __ioctl2 that knows how to query non-standard handles rather than
      * call isatty and osQueryHType.
      */
 

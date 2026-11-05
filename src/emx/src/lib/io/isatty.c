@@ -4,21 +4,22 @@
 #include "libc-alias.h"
 #include <io.h>
 #include <errno.h>
-#include <emx/io.h>
+#include <sys/ioctl.h>
+#include <emx/syscalls.h>
 
 int _STD(isatty)(int handle)
 {
-    PLIBCFH pFH;
-
     /*
-     * Get filehandle.
+     * Use __ioctl2 that knows how to query non-standard handles rather than
+     * call isatty and osQueryHType.
      */
-    pFH = __libc_FH(handle);
-    if (!pFH)
-    {
-        errno = EBADF;
-        return 0;
-    }
 
-    return (pFH->fFlags & __LIBC_FH_TYPEMASK) == F_DEV;
+    int type;
+    if (__ioctl2(handle, FGETHTYPE, (int)&type) == -1)
+        return 0;
+    if (type == HT_DEV_CON)
+        return 1;
+
+    errno = ENOTTY;
+    return 0;
 }
