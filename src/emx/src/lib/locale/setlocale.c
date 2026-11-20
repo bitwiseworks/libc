@@ -1546,6 +1546,12 @@ int __libc_localeCreateObjects(const char *pszLocale, const char *pszCodepage, c
                                        "ucs2!"     "Ucs2!"     "UCs2!"     "UCS2!"     "UcS2!"     "uCs2!"     "uCS2!"     "ucS2!")) != NULL
                          && psz[cchCodepageActual] == '!')
                     memcpy(pszCodepageActual, "UCS-2", sizeof("UCS-2"));
+                else if (!strnicmp(pszCodepageActual, "IBM-", 4))
+                {
+                    /* Report a portable alias without changing the OS/2 converter name. */
+                    memmove(pszCodepageActual + 2, pszCodepageActual + 4, cchCodepageActual - 4 + 1);
+                    memcpy(pszCodepageActual, "CP", 2);
+                }
             }
             LIBCLOG_RETURN_MSG(rc, "ret 0 *plobj=%08x *puobj=%08x pszCodepageActual=%p:{%s}\n",
                                (unsigned)*plobj, (unsigned)*puobj, pszCodepageActual, pszCodepageActual);
