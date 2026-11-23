@@ -128,7 +128,7 @@ for install_script in "$@"; do
     exit 1
   fi
 
-  cp_opts="-a" # preserve attrs
+  cp_opts=
   if [ -z "$force" ]; then
     if [ -f "$install_script.exe" ] || [ -L "$install_script.exe" ]; then
       echo "$launcher: File '$install_script.exe' already exists"
