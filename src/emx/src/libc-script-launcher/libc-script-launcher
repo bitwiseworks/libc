@@ -30,15 +30,30 @@ launcher="${0##*/}"
 if [ "$launcher" = "$0" ]; then
   launcher="${0##*\\}"
 fi
-if [ "$launcher" != "libc-script-launcher" ]; then
-  echo "$launcher: File '$0' must be named 'libc-script-launcher'"
+
+die()
+{
+  printf '%s: ERROR: %s\n' "$launcher" "$1" >&2
   exit 1
+}
+
+warn()
+{
+  printf '%s: WARNING: %s\n' "$launcher" "$1"
+}
+
+say()
+{
+  printf '%s: %s\n' "$launcher" "$1"
+}
+
+if [ "$launcher" != "libc-script-launcher" ]; then
+  die "File '$0' must be named 'libc-script-launcher'"
 fi
 
 launcher_exe="$0.exe"
 if [ ! -e "$launcher_exe" ]; then
-  echo "$launcher: File '$launcher_exe' does not exist or is not executable"
-  exit 1
+  die "File '$launcher_exe' does not exist or is not executable"
 fi
 
 if [ "$1" = "--help" ]; then
@@ -60,7 +75,7 @@ The --install option will refuse to overwrite the target '.exe' file unless
 
 Specifying multiple script files will create a launcher for each of them."
 
-  if [ -t 1 ]; then
+  if [ -t 0 ] && [ -t 1 ]; then
     printf "\nPress Enter to exit..."
     read -r _
   fi
@@ -78,8 +93,7 @@ find_tool()
     fi
   done
   if [ -z "$__tool" ]; then
-    echo "$launcher: Cannot find valid $__var tool (tried $*)"
-    exit 1
+    die "Cannot find valid $__var tool (tried $*)"
   fi
   eval "$__var=\"$t\""
 }
@@ -90,7 +104,7 @@ if [ "$1" = "--force" ]; then
 fi
 
 if [ "$1" != "--install" ] || ! shift || [ $# -eq 0 ]; then
-  echo "Usage: $launcher --help | [--force] --install SCRIPT..."
+  echo "Usage: $launcher --help | [--force] --install SCRIPT..." >&2
   exit 1
 fi
 
@@ -98,8 +112,7 @@ for install_script in "$@"; do
 
   install_script_name="${install_script##*/}"
   if [ "$install_script_name" = "$launcher" ]; then
-    echo "$launcher: Target script cannot be named '$launcher'"
-    exit 1
+    die "Target script cannot be named '$launcher'"
   fi
 
   install_script_ext="${install_script_name##*.}"
@@ -110,29 +123,26 @@ for install_script in "$@"; do
   fi
 
   if [ "$install_script_ext" = ".exe" ]; then
-    echo "$launcher: Script file cannot have '.exe' extension"
-    exit 1
+    die "Script file cannot have '.exe' extension"
   fi
 
   find_tool CP --help /@unixroot/usr/bin/cp.exe cp
   find_tool ATTRIB /? /@system_root/attrib.exe attrib
   find_tool REALPATH2 --help /@system_root/realpath2.exe realpath2
 
-  echo "Installing launcher for '$install_script' as '$install_script.exe'"
+  say "Installing launcher for '$install_script' as '$install_script.exe'"
   if [ ! -e "$install_script" ]; then
-    echo "WARNING: File '$install_script' does not exist or is not executable"
+    warn "File '$install_script' does not exist or is not executable"
   fi
 
   if [ -d "$install_script.exe" ]; then
-    echo "$launcher: Path '$install_script.exe' is directory"
-    exit 1
+    die "Path '$install_script.exe' is directory"
   fi
 
   cp_opts=
   if [ -z "$force" ]; then
     if [ -f "$install_script.exe" ] || [ -L "$install_script.exe" ]; then
-      echo "$launcher: File '$install_script.exe' already exists"
-      exit 1
+      die "File '$install_script.exe' already exists"
     fi
     cp_opts="$cp_opts -n" # no overwrite
   else
@@ -141,32 +151,28 @@ for install_script in "$@"; do
 
   # shellcheck disable=SC2086
   if ! msg=$("$CP" $cp_opts -- "$launcher_exe" "$install_script.exe" 2>&1); then
-    echo "$launcher: $msg"
-    exit 1
+    die "$msg"
   fi
 
   if [ -n "$install_script_ext" ]; then
     if [ ! -e "$install_script" ]; then
-      echo "WARNING: Skipping setting HIDDEN attribute on '$install_script'"
+      warn "Skipping setting HIDDEN attribute on '$install_script'"
     else
-      echo "Setting HIDDEN attribute on '$install_script'"
+      say "Setting HIDDEN attribute on '$install_script'"
       # ATTRIB needs backslashes and no Unix mode path rewrite prefixes
       if ! install_script=$("$REALPATH2" -- "$install_script" 2>&1); then
-        echo "$launcher: $install_script"
-        exit 1
+        die "$install_script"
       fi
       # ATTRIB barfs on file names starting with -, fix it
       if [ -z "${install_script##-*}" ]; then
         install_script=".\\$install_script"
       fi
       if ! msg=$("$ATTRIB" +H "$install_script" 2>&1); then
-        echo "$launcher: $ATTRIB:"
-        echo "$msg"
-        exit 1
+        die "$ATTRIB: $msg"
       fi
     fi
   fi
-  echo "Install successful"
+  say "Install successful"
 
 done
 exit 0
