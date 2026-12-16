@@ -175,6 +175,7 @@ int __libc_fhInit(void)
             __LIBC_PSPMINHFHBSTD    pStds;
             __LIBC_PSPMINHFHBDIR    pDirs;
             __LIBC_PSPMINHFHBSOCK   pSockets;
+            __LIBC_PSPMINHFHBPTY    pPtys;
             uintptr_t               u;
             void                   *pv;
         } u;
@@ -250,6 +251,23 @@ int __libc_fhInit(void)
                         }
                     }
                     u.pv = &u.pSockets->aHandles[c];
+                    break;
+
+                case __LIBC_SPM_INH_FHB_TYPE_PTY:
+                    for (i = 0; i < c; i++, iFH++)
+                    {
+                        int rc = __libc_ptyInherit(iFH, u.pPtys->aHandles[i].id,
+                                                   u.pPtys->aHandles[i].fMaster,
+                                                   u.pPtys->aHandles[i].fFlags);
+                        if (rc)
+                        {
+                            __libc_Back_panic(0, NULL, "Failed to allocate inherited pty handle! rc=%d iFH=%d id=%#x\n",
+                                              rc, iFH, u.pPtys->aHandles[i].id);
+                            __libc_spmInheritRelease();
+                            return -1;
+                        }
+                    }
+                    u.pv = &u.pPtys->aHandles[c];
                     break;
 
                 /*
@@ -360,6 +378,7 @@ __LIBC_PSPMINHFHBHDR    __libc_fhInheritPack(size_t *pcb, char **ppszStrings, si
         __LIBC_PSPMINHFHBDIR    pDirs;
         __LIBC_PSPMINHFHBSTD    pStds;
         __LIBC_PSPMINHFHBSOCK   pSockets;
+        __LIBC_PSPMINHFHBPTY    pPtys;
         uintptr_t               u;
         void                   *pv;
     } u;
@@ -509,6 +528,35 @@ __LIBC_PSPMINHFHBHDR    __libc_fhInheritPack(size_t *pcb, char **ppszStrings, si
                 /* commit the bundle. */
                 u.pSockets->Hdr.cHandles = i;
                 u.pv = &u.pSockets->aHandles[i];
+                break;
+            }
+
+            case enmFH_Pty:
+            {
+                u.pPtys->Hdr.uchType = __LIBC_SPM_INH_FHB_TYPE_PTY;
+                u.pPtys->Hdr.StartFH = iFH;
+                /* walk pty handles. */
+                for (i = 0; ; )
+                {
+                    unsigned id = 0;
+                    int      fMaster = 0;
+                    __libc_ptyPackInfo(gpapFHs[iFH], &id, &fMaster);
+                    u.pPtys->aHandles[i].fFlags  = gpapFHs[iFH]->fFlags;
+                    u.pPtys->aHandles[i].id      = id;
+                    u.pPtys->aHandles[i].fMaster = (unsigned char)fMaster;
+                    /* next */
+                    i++; iFH++;
+                    if (    i >= 255
+                        ||  iFH >= cFHs
+                        ||  !gpapFHs[iFH]
+                        ||  !gpapFHs[iFH]->pOps
+                        ||  gpapFHs[iFH]->pOps->enmType != enmType
+                        ||  (gpapFHs[iFH]->fFlags & ((FD_CLOEXEC << __LIBC_FH_FDFLAGS_SHIFT) | O_NOINHERIT)) )
+                        break;
+                }
+                /* commit the bundle. */
+                u.pPtys->Hdr.cHandles = i;
+                u.pv = &u.pPtys->aHandles[i];
                 break;
             }
 

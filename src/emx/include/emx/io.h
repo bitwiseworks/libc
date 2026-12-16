@@ -381,7 +381,9 @@ typedef enum __libc_FileHandleType
     /** Socket handle (BSD 4.4 stack). */
     enmFH_Socket44,
     /** Directory handle. */
-    enmFH_Directory
+    enmFH_Directory,
+    /** Pseudo-terminal handle (master or slave end). */
+    enmFH_Pty
 } __LIBC_FHTYPE;
 
 /**
@@ -550,6 +552,24 @@ int     __libc_FHCloseRange(unsigned int lowfd, unsigned int highfd, int flags);
 PLIBCFH __libc_FH(int fh);
 int     __libc_FHEx(int fh, __LIBC_PFH *ppFH);
 int     __libc_FHSetFlags(__LIBC_PFH pFH, int fh, unsigned fFlags);
+
+/* pty inherit bridge (src/lib/sys/pty.c) -- lets the exec-inherit pack/unpack in
+   filehandles.c carry a pty end across DosExecPgm. __libc_ptyPackInfo returns 0
+   and fills *pId/*pfMaster when pFH is a pty (else -1); __libc_ptyInherit
+   re-attaches the shared tty object by id, binding it at fd iFH. */
+int     __libc_ptyPackInfo(PLIBCFH pFH, unsigned *pId, int *pfMaster);
+int     __libc_ptyInherit(int iFH, unsigned id, int fMaster, unsigned fFlags);
+/* open() of a pty name ("/dev/pty/<id>", from openpty() or ptsname()): bind a
+   new slave fd and return 0 with *pfh set, or -ENOENT / -EIO (slave locked). */
+int     __libc_ptyOpenSlave(const char *pszName, unsigned fFlags, int *pfh);
+/* open("/dev/tty") support: if a pty slave is the process's stdin/out/err (its
+   controlling terminal), bind a fresh slave fd to the same tty and return 0 with
+   *pfh set; -1 if there is no controlling pty (caller falls back to /dev/con).
+   Hooked from _vsopen.c so bash/readline's /dev/tty reaches our pty. */
+int     __libc_ptyOpenControllingTty(unsigned fFlags, int *pfh);
+/* ttyname() support (sys/__ttyname.c): write "/dev/pty/<id>" for pty fd fh
+   into pszBuf and return 0, or return -1 with errno ENOTTY. */
+int     __libc_ptyTTYName(int fh, char *pszBuf, size_t cbBuf);
 
 
 int _endbuf1 (struct __sFILE *);
