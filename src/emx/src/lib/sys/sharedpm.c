@@ -1169,6 +1169,83 @@ unsigned __libc_spmGetId(__LIBC_SPMID enmId)
 }
 
 /**
+ * Sets the process group of a process (the setpgid() backend).
+ *
+ * The SPM already carries a per-process @c pgrp which is inherited by children
+ * (see the spawn path) and is used by __libc_spmEnumProcessesByPGrp() and
+ * __libc_spmSigQueuePGrp() to deliver group signals -- everything needed for
+ * POSIX process groups existed here, but nothing ever set the field, so
+ * setpgid() was left returning ENOSYS. This is that missing setter.
+ *
+ * @returns 0 on success.
+ * @returns Negative error code (errno) on failure.
+ * @param   pid         Process to change. 0 means the calling process.
+ * @param   pgrp        New process group id. 0 means "use the process's own
+ *                      pid", i.e. make it a process group leader.
+ */
+int __libc_spmSetPGrp(pid_t pid, pid_t pgrp)
+{
+    LIBCLOG_ENTER("pid=%d pgrp=%d\n", pid, pgrp);
+    __LIBC_SPMXCPTREGREC    RegRec;
+
+    if (pid < 0 || pgrp < 0)
+        LIBCLOG_ERROR_RETURN_INT(-EINVAL);
+
+    /*
+     * Obtain semaphore.
+     */
+    int rc = spmRequestMutex(&RegRec);
+    if (rc)
+        LIBCLOG_RETURN_INT(rc);
+
+    /*
+     * NOTE: the termination-notify record must be kept in sync. waitpid()'s
+     * process-group form (pid < -1 -> P_PGID) matches against the NOTIFY
+     * record's pgrp (b_processWait.c: pWait->pgrp = Notify.pgrp), and that copy
+     * is captured at spawn time. A shell puts each child in a fresh group and
+     * then waits on that group -- if only the live record were updated here, the
+     * wait would never match and the shell would hang on every external command.
+     */
+    if (pid == 0 || pid == gpSPMSelf->pid)
+    {
+        gpSPMSelf->pgrp = pgrp ? pgrp : gpSPMSelf->pid;
+        if (gpSPMSelf->pTerm)
+            gpSPMSelf->pTerm->pgrp = gpSPMSelf->pgrp;
+    }
+    else
+    {
+        /*
+         * Another process: a shell calls setpgid() on its freshly spawned
+         * children, so this path is exercised as much as the self path.
+         * A just-spawned child sits on the EMBRYO list until its own
+         * startup moves it to ALIVE — the standard setpgid(pid,pid) parent
+         * race lands exactly in that window, so scan BOTH lists or the call
+         * fails ESRCH intermittently.
+         */
+        static const int aStates[2] = { __LIBC_PROCSTATE_ALIVE, __LIBC_PROCSTATE_EMBRYO };
+        __LIBC_PSPMPROCESS pProcess;
+        int iState;
+        rc = -ESRCH;
+        for (iState = 0; iState < 2 && rc; iState++)
+            for (pProcess = gpSPMHdr->apHeads[aStates[iState]]; pProcess; pProcess = pProcess->pNext)
+                if (pProcess->pid == pid)
+                {
+                    pProcess->pgrp = pgrp ? pgrp : pProcess->pid;
+                    if (pProcess->pTerm)
+                        pProcess->pTerm->pgrp = pProcess->pgrp;
+                    rc = 0;
+                    break;
+                }
+    }
+
+    /*
+     * Done.
+     */
+    spmReleaseMutex(&RegRec);
+    LIBCLOG_RETURN_INT(rc);
+}
+
+/**
  * Sets the effective user id of the current process.
  * If the caller is superuser real and saved user id are also set.
  *

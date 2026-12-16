@@ -901,6 +901,10 @@ unsigned __libc_spmGetId(__LIBC_SPMID enmId);
  */
 int __libc_spmSetUid(uid_t uid);
 
+/** Sets a process's process group (the setpgid() backend); pid/pgrp 0 mean
+ *  "the caller" / "make it a group leader". Returns 0 or a negated errno. */
+int __libc_spmSetPGrp(pid_t pid, pid_t pgrp);
+
 /**
  * Sets the real, effective and saved user ids of the current process.
  * Unprivilegde users can only set them to the real user id, the
