@@ -567,6 +567,9 @@ int     __libc_ptyOpenSlave(const char *pszName, unsigned fFlags, int *pfh);
    *pfh set; -1 if there is no controlling pty (caller falls back to /dev/con).
    Hooked from _vsopen.c so bash/readline's /dev/tty reaches our pty. */
 int     __libc_ptyOpenControllingTty(unsigned fFlags, int *pfh);
+/* Make read() on pty fd fh return 0 (EOF) without consuming input; per fd.
+   Used by __spawnve to release the stdin proxy thread of an exited child. */
+int     __libc_ptyCancelRead(int fh);
 /* ttyname() support (sys/__ttyname.c): write "/dev/pty/<id>" for pty fd fh
    into pszBuf and return 0, or return -1 with errno ENOTTY. */
 int     __libc_ptyTTYName(int fh, char *pszBuf, size_t cbBuf);

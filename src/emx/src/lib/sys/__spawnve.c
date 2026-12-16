@@ -1257,6 +1257,14 @@ int __spawnve(struct _new_proc *np)
                                                              */
                                                             TCPNAME(imp_shutdown)(((PLIBCSOCKETFH)pFH)->iSocket, SHUT_RD);
                                                             break;
+                                                        case enmFH_Pty:
+                                                            /*
+                                                             * close() does not unblock a pty read; cancel it, so
+                                                             * read() returns 0 and the thread ends without taking
+                                                             * the shell's next keystroke.
+                                                             */
+                                                            __libc_ptyCancelRead(fh);
+                                                            break;
                                                         default:
                                                             /*
                                                              * Fall back to close() for other backends but this needs

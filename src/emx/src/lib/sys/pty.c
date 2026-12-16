@@ -173,6 +173,8 @@ typedef struct __libc_PtyFH
                                              * a forked child must rebuild the object
                                              * names WITHOUT dereferencing pShared,
                                              * which is not mapped in it yet.      */
+    volatile int        fCancelRead;        /* set by __libc_ptyCancelRead: a read
+                                             * on THIS fd returns 0 (EOF) at once */
 } __libc_PtyFH, *PLIBCPTYFH;
 
 
@@ -698,6 +700,12 @@ static int ptyRead(__LIBC_PFH pFH, int fh, void *pvBuf, size_t cbRead, size_t *p
          * instead of a post-then-reset ordering that erased it and blocked us
          * forever on data that was already queued. */
         pty_wait_reset(hev);
+
+        if (pPty->fCancelRead)     /* __libc_ptyCancelRead: EOF, input untouched */
+        {
+            *pcbRead = 0;
+            LIBCLOG_RETURN_INT(0);
+        }
 
         pty_lock(pPty);
         if (pPty->fMaster)
@@ -1508,6 +1516,7 @@ static int ptyAllocEnd(int fhWanted, unsigned fFlags, __libc_PtyShared *pShared,
     pPty->hevOut  = hevOut;
     pPty->fMaster = fMaster;
     pPty->id      = pShared->id;    /* cache for ptyForkChild (see the struct) */
+    pPty->fCancelRead = 0;          /* the handle comes from _hmalloc: not zeroed */
 
     /* This end now has one more open fd. master_open/slave_open are reference
      * COUNTS across all processes (not booleans): a reader sees EOF only when
@@ -1891,6 +1900,27 @@ int __libc_ptyPackInfo(PLIBCFH pFH, unsigned *pId, int *pfMaster)
         return -1;
     *pId      = p->pShared->id;
     *pfMaster = p->fMaster;
+    return 0;
+}
+
+
+/** Make read() on pty fd @a fh -- blocked now or issued later -- return 0
+ * (EOF) without consuming any input. Per descriptor: other fds on the same
+ * tty, in this or any other process, read on normally.
+ *
+ * For the spawn stdin proxy: when a non-LIBC child exits, __spawnve must
+ * unblock its fdMapper thread, which sits in read() on the caller's stdin. On
+ * a pty that read otherwise waits for the next keystroke -- so the exec stub
+ * cannot exit, the shell gets no SIGCHLD and prints no prompt until a key is
+ * pressed, and that key is then fed to the dead child's pipe and lost.
+ * @returns 0, or -1 if @a fh is not a pty. */
+int __libc_ptyCancelRead(int fh)
+{
+    PLIBCPTYFH p = (PLIBCPTYFH)__libc_FH(fh);
+    if (!p || !p->core.pOps || p->core.pOps->enmType != enmFH_Pty)
+        return -1;
+    p->fCancelRead = 1;
+    pty_post(p->fMaster ? p->hevOut : p->hevIn);    /* wake it now, not next slice */
     return 0;
 }
 
