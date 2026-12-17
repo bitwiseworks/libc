@@ -11,6 +11,7 @@
 #include <sys/fmutex.h>
 #include <sys/fcntl.h>
 #define INCL_DOSPROCESS
+#define INCL_DOSMISC
 #define INCL_FSMACROS
 #define INCL_DOSERRORS
 #include <os2emx.h>
@@ -1169,6 +1170,29 @@ int __spawnve(struct _new_proc *np)
                             fDoneInherit = __libc_spmWaitForChildToBecomeAlive(pEmbryo);
                             LIBCLOG_MSG("fDoneInherit=%d enmState=%d inh=%p,%p\n",
                                         fDoneInherit, pEmbryo->enmState, pEmbryo->pInherit, pEmbryo->pInheritLocked);
+                        }
+
+                        /*
+                         * A LIBC child (we only use args_unix for an executable carrying the
+                         * kLIBC stub signature) always completes inheriting, but on a busy
+                         * system that can take longer than the waits above allow for. Giving
+                         * up here is not harmless: the handles closed below include sockets
+                         * the child has not referenced yet, so dropping our reference closes
+                         * them for good and the child fails with ENOTSOCK on its first I/O
+                         * (seen in shell pipelines, whose pipes are socket pairs). An exec
+                         * stub waits for the child to exit anyway, so keep waiting -- bounded,
+                         * in case the child dies before it gets as far as registering.
+                         */
+                        if (!fDoneInherit && enmMethod == args_unix)
+                        {
+                            ULONG msStart = 0, msNow = 0;
+                            DosQuerySysInfo(QSV_MS_COUNT, QSV_MS_COUNT, &msStart, sizeof(msStart));
+                            do
+                            {
+                                fDoneInherit = __libc_spmWaitForChildToBecomeAlive(pEmbryo);
+                                DosQuerySysInfo(QSV_MS_COUNT, QSV_MS_COUNT, &msNow, sizeof(msNow));
+                            } while (!fDoneInherit && msNow - msStart < 10000);
+                            LIBCLOG_MSG("args_unix child: fDoneInherit=%d after %lu ms\n", fDoneInherit, msNow - msStart);
                         }
 
                         if (!fDoneNotifyExec)
