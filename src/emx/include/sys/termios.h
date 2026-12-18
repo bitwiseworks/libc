@@ -72,6 +72,11 @@
 #if !defined (OPOST)            /* Symbols common to termio.h and termios.h */
 #define OPOST       0x0001
 #endif
+#if !defined (ONLCR)
+#define ONLCR       0x0004      /* map NL to CR-NL on output (pty support; the
+                                 * historic emx termios had no output flags
+                                 * beyond OPOST) */
+#endif
 
 /* c_cflag, emx ignores all of the following bits */
 
@@ -139,6 +144,19 @@ struct termios
   cc_t c_cc[NCCS];
   int c_reserved[4];
 };
+
+/* Window size, as reported/set via TIOCGWINSZ/TIOCSWINSZ (sys/ioctl.h).
+   Added for pseudo-terminal support (openpty). */
+#ifndef _STRUCT_WINSIZE_DECLARED
+#define _STRUCT_WINSIZE_DECLARED
+struct winsize
+{
+  unsigned short ws_row;        /* rows, in characters    */
+  unsigned short ws_col;        /* columns, in characters */
+  unsigned short ws_xpixel;     /* horizontal size, pixels (unused) */
+  unsigned short ws_ypixel;     /* vertical size, pixels (unused)   */
+};
+#endif
 
 __BEGIN_DECLS
 speed_t cfgetispeed (const struct termios *);

@@ -5,6 +5,7 @@
 #include <io.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <strings.h>            /* strcasecmp, strncasecmp (/dev/tty, /dev/pty/) */
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <emx/io.h>
@@ -98,6 +99,45 @@ int _vsopen(const char *pszName, int fOpen, int fShare, va_list va)
      * Open - note Ctrl-Z hack.
      */
     int     saved_errno = errno;
+
+    /*
+     * /dev/tty -> the controlling pty. Programs (readline, for one) open
+     * "/dev/tty" for input; LIBC would rewrite that to the CON device, which does
+     * not work for a process hosted on a pty.
+     * If a pty slave is our stdin/out/err, bind a fresh slave fd instead. Must run
+     * BEFORE __libc_Back_ioFileOpen (which applies the /dev/tty -> /dev/con rule).
+     */
+    if (pszName && !strcasecmp(pszName, "/dev/tty"))
+    {
+        int fhTty;
+        /* Pass the CALLER's flags -- hardcoding O_RDWR silently dropped O_NONBLOCK,
+         * O_NOINHERIT and the requested access mode, so open("/dev/tty", O_NONBLOCK)
+         * handed back a blocking fd that every child then inherited. */
+        if (__libc_ptyOpenControllingTty(F_DEV | fLibc, &fhTty) == 0)
+        {
+            errno = saved_errno;
+            LIBCLOG_RETURN_INT(fhTty);
+        }
+        /* no controlling pty -> fall through to the normal (CON) open */
+    }
+
+    /*
+     * "/dev/pty/<id>" -> a new slave fd on that pty. This is the name openpty()
+     * and ptsname() hand out; there is no such file, so the normal open would fail.
+     */
+    if (pszName && !strncasecmp(pszName, "/dev/pty/", 9))
+    {
+        int fhPty;
+        int rcPty = __libc_ptyOpenSlave(pszName, F_DEV | fLibc, &fhPty);
+        if (rcPty == 0)
+        {
+            errno = saved_errno;
+            LIBCLOG_RETURN_INT(fhPty);
+        }
+        errno = -rcPty;
+        LIBCLOG_ERROR_RETURN_INT(-1);
+    }
+
     PLIBCFH pFH;
     int     fd = __libc_Back_ioFileOpen(pszName, fLibc, fShare, cbInitial, Mode, &pFH);
     if (fd == -EACCES && fCtrlZKludge)

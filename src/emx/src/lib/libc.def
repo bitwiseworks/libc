@@ -2052,3 +2052,12 @@ EXPORTS
     ; LIBC Next 0.1.15
     "___libcn_version" @2034
     "___libcn_script_launcher" @2035
+
+    ; pseudo-terminal support (openpty family)
+    "__std_openpty" @2036
+    "__std_posix_openpt" @2037
+    "__std_ptsname" @2038
+    "__std_grantpt" @2039
+    "__std_unlockpt" @2040
+    "__std_openpts" @2041
+    "__std_forkpty" @2042

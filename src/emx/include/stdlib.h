@@ -198,7 +198,7 @@ double	 erand48(unsigned short[3]);
 /* char	*fcvt(double, int, int * __restrict, int * __restrict); */
 /* char	*gcvt(double, int, int * __restrict, int * __restrict); */
 int	 getsubopt(char **, char *const *, char **);
-/** @todo int	 grantpt(int); */
+int	 grantpt(int);
 char	*initstate(unsigned, char *, long);
 long	 jrand48(unsigned short[3]);
 /* char	*l64a(long); */
@@ -214,8 +214,8 @@ char	*mktemp(char *);
 #endif
 long	 mrand48(void);
 long	 nrand48(unsigned short[3]);
-/** @todo int	 posix_openpt(int); */
-/** @todo char	*ptsname(int); */
+int	 posix_openpt(int);
+char	*ptsname(int);
 int	 putenv(char *);
 long	 random(void);
 char	*realpath(const char *, char resolved_path[]);
@@ -228,7 +228,7 @@ unsigned short
 char	*setstate(/* const */ char *);
 void	 srand48(long);
 void	 srandom(unsigned);
-/** @todo int	 unlockpt(int); */
+int	 unlockpt(int);
 #endif /* __XSI_VISIBLE */
 
 #if __BSD_VISIBLE

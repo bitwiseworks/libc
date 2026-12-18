@@ -171,7 +171,9 @@ typedef struct __libc_SPMSignal
 #define __LIBC_SPM_INH_FHB_TYPE_SOCKET_44   (0xa0 | (sizeof(unsigned) + sizeof(unsigned short)))
 /** Socket bundle, using the BSD 4.3 backend. */
 #define __LIBC_SPM_INH_FHB_TYPE_SOCKET_43   (0x80 | (sizeof(unsigned) + sizeof(unsigned short)))
-/*#define __LIBC_SPM_INH_FHB_TYPE_            (0x60 | (sizeof(unsigned) + ))*/
+/** Pseudo-terminal bundle. Carries the name-base id + which end, so a
+ * spawned process re-attaches to the shared tty object (see src/lib/sys/pty.c). */
+#define __LIBC_SPM_INH_FHB_TYPE_PTY         (0x60 | (sizeof(unsigned) + sizeof(unsigned) + sizeof(unsigned char)))
 /*#define __LIBC_SPM_INH_FHB_TYPE_            (0x40 | (sizeof(unsigned) + ))*/
 /*#define __LIBC_SPM_INH_FHB_TYPE_            (0x20 | (sizeof(unsigned) + ))*/
 /*#define __LIBC_SPM_INH_FHB_TYPE_            (0x00 | (sizeof(unsigned) + ))*/
@@ -277,6 +279,33 @@ typedef struct __libc_SPMInhFHSocket
 #pragma pack()
 /** Pointer to SPM socket filehandle inherit bundle. */
 typedef __LIBC_SPMINHFHBSOCK *__LIBC_PSPMINHFHBSOCK;
+
+/**
+ * SPM pseudo-terminal filehandle inherit bundle.
+ *
+ * A pty end is a backend fd (not an OS/2 handle), so to cross DosExecPgm we
+ * carry the name-base id of the shared tty object + which end this is; the
+ * child re-attaches by name (src/lib/sys/pty.c __libc_ptyInherit).
+ */
+#pragma pack(1)
+typedef struct __libc_SPMInhFHPty
+{
+    /** The common bundle header. */
+    __LIBC_SPMINHFHBHDR Hdr;
+    /** Array of Hdr.cHandles entries. */
+    struct
+    {
+        /** The file handle flags. */
+        unsigned        fFlags;
+        /** The shared tty object's name-base id. */
+        unsigned        id;
+        /** Non-zero for the master end, zero for the slave end. */
+        unsigned char   fMaster;
+    } aHandles[1];
+} __LIBC_SPMINHFHBPTY;
+#pragma pack()
+/** Pointer to SPM pty filehandle inherit bundle. */
+typedef __LIBC_SPMINHFHBPTY *__LIBC_PSPMINHFHBPTY;
 
 /**
  * The SPM fs inherit data, part 1.
@@ -900,6 +929,10 @@ unsigned __libc_spmGetId(__LIBC_SPMID enmId);
  *                      For superusers this is also the new real and saved user id.
  */
 int __libc_spmSetUid(uid_t uid);
+
+/** Sets a process's process group (the setpgid() backend); pid/pgrp 0 mean
+ *  "the caller" / "make it a group leader". Returns 0 or a negated errno. */
+int __libc_spmSetPGrp(pid_t pid, pid_t pgrp);
 
 /**
  * Sets the real, effective and saved user ids of the current process.
