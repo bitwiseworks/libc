@@ -557,6 +557,7 @@ static int              signalSendPGrpCallback(int iSignalNo, const __LIBC_SPMPR
 static int              signalActionWorker(__LIBC_PTHREAD pCur, void *pvParam);
 static unsigned         signalTimestamp(void);
 static int              signalForkChild(__LIBC_PFORKHANDLE pForkHandle, __LIBC_FORKOP enmOperation);
+static int              signalForkChildPending(__LIBC_PFORKHANDLE pForkHandle, __LIBC_FORKOP enmOperation);
 
 
 /**
@@ -3106,6 +3107,37 @@ int         __libc_back_signalInheritPack(__LIBC_PSPMINHSIG *ppSig, size_t *pcbS
     return 0;
 }
 
+
+
+/* Right after threadForkChild1(), which gives the child a fresh thread structure. */
+_FORK_CHILD1(0xffffff01, signalForkChildPending)
+
+/**
+ * Fork callback which empties the pending signals of the child process.
+ *
+ * The signals pending on the parent are not pending on the child (POSIX). The lists
+ * may also have been copied while another thread in the parent was changing them, so
+ * they are rebuilt and not walked.
+ *
+ * @returns 0.
+ * @param   pForkHandle     Pointer to fork handle.
+ * @param   enmOperation    Fork operation.
+ */
+static int signalForkChildPending(__LIBC_PFORKHANDLE pForkHandle, __LIBC_FORKOP enmOperation)
+{
+    LIBCLOG_ENTER("pForkHandle=%p enmOperation=%d\n", (void *)pForkHandle, enmOperation);
+    if (enmOperation == __LIBC_FORK_OP_FORK_CHILD)
+    {
+        const unsigned cNodes = sizeof(gpaSigQueuedPreAlloced) / sizeof(gpaSigQueuedPreAlloced[0]);
+        __SIGSET_EMPTY(&__libc_gSignalPending);
+        gpSigQueueHead = NULL;
+        gpSigQueueTail = NULL;
+        for (unsigned i = 0; i < cNodes; i++)
+            gpaSigQueuedPreAlloced[i].pNext = i + 1 < cNodes ? &gpaSigQueuedPreAlloced[i + 1] : NULL;
+        gpSigQueuedFree = &gpaSigQueuedPreAlloced[0];
+    }
+    LIBCLOG_RETURN_INT(0);
+}
 
 
 _FORK_CHILD1(0x0000000f, signalForkChild)
