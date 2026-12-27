@@ -39,6 +39,7 @@
 #include <386/builtin.h>
 #include <InnoTekLIBC/backend.h>
 #include <InnoTekLIBC/thread.h>
+#include <InnoTekLIBC/fork.h>
 #define __LIBC_LOG_GROUP __LIBC_LOG_GRP_BACK_SIGNAL
 #include <InnoTekLIBC/logstrict.h>
 #include "b_signal.h"
@@ -71,6 +72,37 @@ static volatile HTIMER          ghTimer = ~0U;
 *******************************************************************************/
 static void signalTimerWorkerThread(void *pvArg);
 static unsigned signalTimerClock(void);
+static int signalTimerForkChild(__LIBC_PFORKHANDLE pForkHandle, __LIBC_FORKOP enmOperation);
+
+
+_FORK_CHILD1(0xf0010000, signalTimerForkChild)
+
+/**
+ * Fork callback which resets the timer state in the child process.
+ *
+ * A child has no timers (POSIX), and neither the worker thread nor the event
+ * semaphore and timer of the parent exist here.
+ *
+ * @returns 0.
+ * @param   pForkHandle     Pointer to fork handle.
+ * @param   enmOperation    Fork operation.
+ */
+static int signalTimerForkChild(__LIBC_PFORKHANDLE pForkHandle, __LIBC_FORKOP enmOperation)
+{
+    LIBCLOG_ENTER("pForkHandle=%p enmOperation=%d\n", (void *)pForkHandle, enmOperation);
+    if (enmOperation == __LIBC_FORK_OP_FORK_CHILD)
+    {
+        gtidWorker  = 0;
+        gfArmed     = 0;
+        gfOneShot   = 0;
+        guInterval  = 0;
+        guNext      = 0;
+        ghevTimer   = NULLHANDLE;
+        gfTerminate = 0;
+        ghTimer     = ~0U;
+    }
+    LIBCLOG_RETURN_INT(0);
+}
 
 /**
  * Internal worker thread.

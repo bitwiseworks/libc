@@ -1091,17 +1091,20 @@ static int processWaitForkChildHook(__LIBC_PFORKHANDLE pForkHandle, __LIBC_FORKO
                 PWAITINFO p = pInfo;
                 pInfo = pInfo->pNext;
                 p->pNext = gpWaitFree;
-                gpWaitFree = pInfo;
+                gpWaitFree = p;
+                gcWaitFree++;
             }
             gpWaitHead      = NULL;
             gpWaitTail      = NULL;
 
             PWAITCHILD pChild = gpChildrenHead;
-            if (pChild)
+            gpChildrenHead  = NULL;
+            while (pChild)
             {
-                gpChildrenHead = NULL;
-                pChild->pNext = gpChildrenFree;
-                gpChildrenFree = pChild;
+                PWAITCHILD p = pChild;
+                pChild = pChild->pNext;
+                p->pNext = gpChildrenFree;
+                gpChildrenFree = p;
             }
             gcChildren      = 0;
             gcBirths        = 0;
